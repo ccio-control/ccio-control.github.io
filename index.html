@@ -1197,4 +1197,245 @@ function renderAll(light){
   if(S.view==="rapido")renderRapido();
   if(S.view==="config"){if(S.canEdit&&!light)renderUsuarios();renderConfig();const a=document.activeElement;if(!(a&&a.id==="labFilt"))renderLabList()}
 }
-const VIEWS=["linea","labor
+const VIEWS=["linea","labores","rapido","historial","config"];
+function setView(v){S.view=VIEWS.includes(v)?v:"linea";$("#liveBar").hidden=S.view!=="linea"&&S.view!=="rapido";
+  for(const x of VIEWS){$("#v-"+x).hidden=x!==S.view;$("#nav-"+x).setAttribute("aria-current",x===S.view?"page":"false")}
+  renderAll()}
+
+/* ========== eventos ========== */
+function wire(){
+  window.addEventListener("hashchange",()=>setView(location.hash.slice(1)));
+  $("#fFecha").addEventListener("change",e=>{if(e.target.value){cargarDesde(e.target.value);S.fecha=e.target.value;S.sel=null;fillDatalists();renderAll()}});
+  $("#tDia").addEventListener("click",()=>{S.turno="DIA";S.sel=null;renderAll()});
+  $("#tNoche").addEventListener("click",()=>{S.turno="NOCHE";S.sel=null;renderAll()});
+  $("#bAhora").addEventListener("click",()=>{Object.assign(S,currentShift());S.sel=null;renderAll()});
+  $("#fFam").addEventListener("change",e=>{S.fam=e.target.value;renderAll()});
+  $("#pClose").addEventListener("click",()=>{S.sel=null;renderAll()});
+  const gantt=$("#gantt"),tip=$("#tip");
+  const minAt=(track,x)=>{const r=track.getBoundingClientRect();return Math.max(0,Math.min(SHIFT_LEN-15,Math.floor((x-r.left)/r.width*SHIFT_LEN/15)*15))};
+  gantt.addEventListener("click",e=>{const r=e.target.closest(".g-row");if(!r)return;const tr=e.target.closest(".g-track");
+    S.clickHora=(tr&&S.canWrite)?minAt(tr,e.clientX):null;S.sel=r.dataset.eq;S.pick=null;S._pEq=null;renderAll();
+    if(window.innerWidth<1100)$("#panel").scrollIntoView({behavior:"smooth"})});
+  gantt.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.classList.contains("g-name")){e.preventDefault();e.target.click()}});
+  gantt.addEventListener("mousemove",e=>{const tr=e.target.closest(".g-track");if(!tr){tip.style.display="none";return}
+    const b=e.target.closest(".bar");const eq=tr.closest(".g-row").dataset.eq;const m=minAt(tr,e.clientX);
+    const hint=S.canWrite?`<br><span class="muted">Clic: registrar desde las ${offToClock(m,S.turno)}</span>`:"";
+    tip.innerHTML=(b?segTip(eq,+b.dataset.ix):`<b>${esc(eq)} · <span class="mono">${offToClock(m,S.turno)}</span></b>Sin registro en esta hora`)+hint;tip.style.display="block";
+    const x=Math.min(e.clientX+14,window.innerWidth-330);tip.style.left=x+"px";tip.style.top=(e.clientY+14)+"px"});
+  gantt.addEventListener("mouseleave",()=>tip.style.display="none");
+  window.addEventListener("scroll",()=>tip.style.display="none",{passive:true});
+  $("#strip").addEventListener("click",e=>{const c=e.target.closest(".acard[data-eq]");if(c){S.sel=c.dataset.eq;S.pick=null;S._pEq=null;if(S.view!=="linea")location.hash="linea";renderAll()}});
+  $("#stripL").addEventListener("click",()=>$("#strip").scrollBy({left:-500}));$("#stripR").addEventListener("click",()=>$("#strip").scrollBy({left:500}));
+  $("#shiftMini").addEventListener("click",()=>{S.hdrOpen=!S.hdrOpen;renderHeader()});
+  $("#bRespaldo").addEventListener("click",async()=>{const data={tipo:"respaldo",fecha:new Date().toISOString(),turnos:S.dbT,reportes:S.rep,config:{estandares:S.std,guardias:S.gmem,catalogo:S.cfg}};
+    descargar(`respaldo_centro_control_${isoDate(new Date())}.json`,JSON.stringify(data),"application/json");toast("Respaldo listo.")});
+  $("#impFile").addEventListener("change",e=>{const f=e.target.files[0];if(f)importar(f)});
+  $("#uAdd").addEventListener("click",autorizar);
+  $("#uTable").addEventListener("change",async e=>{const sel=e.target.closest("select[data-email]");if(!sel)return;const {error}=await Cloud.sb.from("permitidos").update({rol:sel.value}).eq("email",sel.dataset.email);toast(error?"No se pudo cambiar: "+error.message:`${sel.dataset.email}: ${sel.value}`);renderUsuarios()});
+  $("#uTable").addEventListener("click",async e=>{const b=e.target.closest("[data-quitar]");if(!b)return;if(b.dataset.quitar===S.email){toast("No puedes quitarte a ti mismo.");return}
+    const {error}=await Cloud.sb.from("permitidos").delete().eq("email",b.dataset.quitar);toast(error?"No se pudo quitar: "+error.message:`${b.dataset.quitar} ya no tiene acceso.`);renderUsuarios()});
+  $("#labAdd").addEventListener("click",()=>{const v=$("#labNew").value.trim().toUpperCase();if(!v)return;
+    if((S.cfg.ocultas||[]).includes(v))setOculta(v,false);else if(allLabores().includes(v)){toast(`${v} ya está en la lista.`);return}else addLabor(v);
+    $("#labNew").value="";toast(`Labor ${v} agregada.`);renderLabList()});
+  $("#labNew").addEventListener("keydown",e=>{if(e.key==="Enter")$("#labAdd").click()});
+  $("#labFilt").addEventListener("input",renderLabList);
+  $("#labList").addEventListener("click",e=>{const b=e.target.closest("[data-hide],[data-show]");if(!b)return;if(b.dataset.hide)setOculta(b.dataset.hide,true);else setOculta(b.dataset.show,false);renderLabList()});
+  $("#bSound").addEventListener("click",()=>{S.sound=!S.sound;$("#bSound").textContent="Sonido: "+(S.sound?"sí":"no");$("#bSound").setAttribute("aria-pressed",S.sound);if(S.sound)beep()});
+  $("#bExport").addEventListener("click",()=>{const t=getTurno(keyOf(S.fecha,S.turno));exportCSV(t?[t]:[],`linea_tiempo_${S.fecha}_${S.turno}.csv`)});
+  $("#hExport").addEventListener("click",()=>exportCSV(histRange(),`linea_tiempo_${$("#hDesde").value}_a_${$("#hHasta").value}.csv`));
+  for(const id of ["#hDesde","#hHasta","#hFam","#hTurno"])$(id).addEventListener("change",renderHistorial);
+  $("#hDesde").addEventListener("change",e=>cargarDesde(e.target.value));
+  document.querySelectorAll("dialog [data-close]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
+  // iniciar guardia
+  $("#bIniciar").addEventListener("click",()=>{const t=getTurno(keyOf(S.fecha,S.turno));const prev=prevTurno();$("#iGuardia").value=(t&&t.guardia)||(prev&&prev.guardia)||"A";$("#dlgIniciar").showModal()});
+  $("#iOk").addEventListener("click",()=>{const k=keyOf(S.fecha,S.turno);const prev=prevTurno();const eq={};
+    const g=$("#iGuardia").value,mem=S.gmem[g]||{},cur=getTurno(k);const prevG=prevTurno(g);
+    for(const e of allEquipos()){const p=prev&&prev.eq&&prev.eq[e.eq];const pg=prevG&&prevG.eq&&prevG.eq[e.eq];const op=(cur&&cur.eq&&cur.eq[e.eq]&&cur.eq[e.eq].op)||mem[e.eq]||(pg&&pg.op)||"";const ps=(p&&p.s)||[];const lastLab=[...ps].reverse().find(s=>s.l)?.l||"";
+      eq[e.eq]={op,s:($("#iCharla").checked&&op)?[{i:0,f:null,c:302,l:lastLab,...(S.uid?{by:S.uid}:{})}]:[]}}
+    writeTurno(k,{fecha:S.fecha,turno:S.turno,guardia:$("#iGuardia").value,eq,upd:Date.now()});$("#dlgIniciar").close();toast("Guardia iniciada.")});
+  $("#bCerrar").addEventListener("click",()=>{const k=keyOf(S.fecha,S.turno);const t=JSON.parse(JSON.stringify(getTurno(k)));
+    for(const e in t.eq)for(const s of t.eq[e].s||[])if(s.f==null)s.f=SHIFT_LEN;writeTurno(k,t);toast("Guardia cerrada: tramos abiertos terminan a las "+offToClock(SHIFT_LEN,S.turno)+".")});
+  // reportes
+  $("#rTipo").innerHTML=CONDICIONES.map(c=>`<option>${c}</option>`).join("");
+  $("#bNuevoRep").addEventListener("click",()=>openRep(""));
+  $("#rOk").addEventListener("click",()=>{const labor=$("#rLabor").value.trim();if(!labor){toast("Indica la labor.");return}
+    crearReporte({labor,tipo:$("#rTipo").value,sev:$("#rSev").value,detalle:$("#rDet").value.trim()});$("#dlgRep").close();toast("Reporte guardado. Se avisará a quien ingrese a "+labor+".")});
+  $("#repList").addEventListener("click",e=>{const b=e.target.closest("[data-res]");if(!b)return;const id=b.dataset.res;const r=S.rep[id];if(!r)return;
+    S.rep[id]={...r,estado:"resuelto"};afterData();if(S.db)enqueue(()=>S.db.doc("reportes/"+id).update({estado:"resuelto",resTs:Date.now()}))});
+  $("#labSearch").addEventListener("input",renderLabDetail);
+  $("#selGuardia").addEventListener("change",e=>setGuardia(e.target.value));
+  $("#bBulk307").addEventListener("click",()=>openBulk(307));$("#bBulk303").addEventListener("click",()=>openBulk(303));
+  $("#bkHora").addEventListener("input",renderBulk);
+  $("#bkOk").addEventListener("click",()=>{const off=parseHora($("#bkHora").value);if(off===null)return;const n=bulkApply(BULK.code,off);$("#dlgBulk").close();
+    toast(`${BULK.code===307?"Refrigerio":"Despeje por voladura"} registrado en ${n} equipos desde las ${offToClock(off,S.turno)}.`,4000)});
+  $("#rpFam").addEventListener("change",renderRapido);
+  $("#rpTable").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();const tr=e.target.closest("tr");if(e.target.classList.contains("rp-op"))setOp(tr.dataset.eq,e.target.value.trim());else rpSave(tr)}});
+  $("#rpTable").addEventListener("click",e=>{const b=e.target.closest(".rp-save");if(b){rpSave(b.closest("tr"));return}
+    const mini=e.target.closest(".mini");if(mini&&S.canWrite){const r=mini.getBoundingClientRect();const m=Math.floor((e.clientX-r.left)/r.width*SHIFT_LEN/15)*15;const h=mini.closest("tr").querySelector(".rp-h");h.value=offToClock(m,S.turno).replace(":","");h.focus()}});
+  $("#rpTable").addEventListener("change",e=>{if(e.target.classList.contains("rp-op"))setOp(e.target.closest("tr").dataset.eq,e.target.value.trim())});
+  $("#stdFam").addEventListener("change",renderConfig);
+  $("#bSugFam").addEventListener("click",()=>applySug("fam"));$("#bSugEq").addEventListener("click",()=>applySug("eq"));$("#gFam").addEventListener("change",renderConfig);
+  $("#stdTable").addEventListener("change",e=>{if(e.target.tagName==="INPUT")onStdChange(e.target)});
+  $("#gTable").addEventListener("change",e=>{const i=e.target;if(i.tagName!=="INPUT")return;const g=i.dataset.g,eq=i.dataset.eq,v=i.value.trim();
+    S.gmem[g]={...(S.gmem[g]||{}),[eq]:v};saveCfg("config/guardias",{[g]:{[eq]:v}},S.gmem);toast(`Guardia ${g} · ${eq}: ${v||"sin operador"}`)});
+  $("#labTable").addEventListener("click",e=>{const a=e.target.closest("[data-lab]");if(a){e.preventDefault();$("#labSearch").value=a.dataset.lab;renderLabDetail();$("#labSearch").scrollIntoView({behavior:"smooth",block:"center"})}});
+}
+function prevTurno(g){ // turno anterior más cercano con datos (opcionalmente de la misma guardia)
+  const T=allTurnos();const ks=Object.keys(T).filter(k=>k<keyOf(S.fecha,S.turno)&&(!g||T[k].guardia===g)&&Object.keys(T[k].eq||{}).length).sort();return ks.length?T[ks[ks.length-1]]:null}
+
+/* ========== reloj ========== */
+function watchStick(){const el=$("#stick"),gh=$("#gHd");const set=()=>{const r=document.documentElement.style;r.setProperty("--stick-h",el.offsetHeight+"px");r.setProperty("--ghd-h",(gh.offsetHeight||0)+"px")};set();
+  try{const ro=new ResizeObserver(set);ro.observe(el);ro.observe(gh)}catch(e){window.addEventListener("resize",set)}}
+function tick(){const n=new Date();const hm=`${pad(n.getHours())}:${pad(n.getMinutes())}`;$("#clock").textContent=hm;$("#clock2").textContent=hm;
+  const h=document.getElementById("pHora");if(h&&isLive()&&!h.dataset.dirty&&document.activeElement!==h)h.value=offToClock(nowOff(),S.turno)}
+
+/* ========== nube (Supabase) ========== */
+const Cloud={sb:null,cache:new Map(),loaded:new Set(),loading:{},listeners:[],subs:0,since:null,desde:null,nSync:0};
+const maxTs=(a,b)=>!a?b:!b?a:(a>b?a:b);
+const ck=(c,i)=>c+"/"+i;
+function deepMerge(a,b){if(!a||typeof a!=="object"||Array.isArray(a)||!b||typeof b!=="object"||Array.isArray(b))return b;const r={...a};for(const k in b)r[k]=(k in r)?deepMerge(r[k],b[k]):b[k];return r}
+function mapErr(e){const m=(e&&e.message)||"";const perm=!!e&&(e.code==="42501"||/row-level security|permission/i.test(m));return{code:perm?"invalid_argument":"unavailable",message:m}}
+function fire(l){try{if(l.id==null){const docs=[];for(const [k,v] of Cloud.cache){const p=k.indexOf("/");if(k.slice(0,p)===l.col)docs.push({id:k.slice(p+1),exists:true,data:()=>v})}
+    l.cb({docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false,hasPendingWrites:false}})}
+  else{const v=Cloud.cache.get(ck(l.col,l.id));l.cb({id:l.id,exists:v!==undefined,data:()=>v,metadata:{fromCache:false}})}}catch(e){console.error(e)}}
+function emit(col){for(const l of Cloud.listeners)if(l.col===col)fire(l)}
+function loadCol(col){if(Cloud.loaded.has(col))return Promise.resolve();if(Cloud.loading[col])return Cloud.loading[col];
+  Cloud.loading[col]=(async()=>{let from=0;const step=500;const fresh=new Map();
+    for(;;){let q=Cloud.sb.from(Cloud.tabla||"docs").select("id,data,updated_at").eq("col",col);if(col==="turnos"&&Cloud.desde)q=q.gte("id",Cloud.desde);
+      const {data,error}=await q.order("id").range(from,from+step-1);if(error)throw mapErr(error);
+      for(const r of data){fresh.set(r.id,r.data);Cloud.since=maxTs(Cloud.since,r.updated_at)}if(data.length<step)break;from+=step}
+    for(const k of [...Cloud.cache.keys()])if(k.startsWith(col+"/"))Cloud.cache.delete(k);
+    for(const [id,d] of fresh)Cloud.cache.set(ck(col,id),d);Cloud.loaded.add(col);delete Cloud.loading[col]})();
+  return Cloud.loading[col]}
+function listen(col,id,cb,err){const l={col,id,cb};Cloud.listeners.push(l);loadCol(col).then(()=>fire(l)).catch(e=>{console.error(e);err&&err(e)});return()=>{Cloud.listeners=Cloud.listeners.filter(x=>x!==l)}}
+function makeDb(){
+  const doc=path=>{const [col,id]=path.split("/");return{
+    async set(data){Cloud.cache.set(ck(col,id),data);emit(col);const {error}=await Cloud.sb.from("docs").upsert({col,id,data});if(error)throw mapErr(error)},
+    async update(patch){Cloud.cache.set(ck(col,id),deepMerge(Cloud.cache.get(ck(col,id))||{},patch));emit(col);const {error}=await Cloud.sb.rpc("docs_merge",{p_col:col,p_id:id,p_patch:patch});if(error)throw mapErr(error)},
+    async delete(){Cloud.cache.delete(ck(col,id));emit(col);const {error}=await Cloud.sb.from("docs").delete().eq("col",col).eq("id",id);if(error)throw mapErr(error)},
+    onSnapshot(cb,err){return listen(col,id,cb,err)}}};
+  return{doc,collection:col=>({onSnapshot(cb,err){return listen(col,null,cb,err)}})};
+}
+async function resync(){const cols=[...new Set(Cloud.listeners.map(l=>l.col))];if(!cols.length)return;const T=Cloud.tabla||"docs";
+  try{let q=Cloud.sb.from(T).select("col,id,data,updated_at").in("col",cols);if(Cloud.since)q=q.gt("updated_at",Cloud.since);
+    const {data,error}=await q.limit(1000);if(error)throw error;const ch=new Set();
+    for(const r of data){if(r.col==="turnos"&&Cloud.desde&&r.id<Cloud.desde)continue;Cloud.since=maxTs(Cloud.since,r.updated_at);const k=ck(r.col,r.id);if(JSON.stringify(Cloud.cache.get(k))===JSON.stringify(r.data))continue;Cloud.cache.set(k,r.data);Cloud.since=maxTs(Cloud.since,r.updated_at);ch.add(r.col)}
+    if(++Cloud.nSync%10===0){for(const c of cols){let q2=Cloud.sb.from(T).select("id").eq("col",c);if(c==="turnos"&&Cloud.desde)q2=q2.gte("id",Cloud.desde);
+        const {data:ids,error:e2}=await q2.limit(5000);if(e2)continue;const keep=new Set(ids.map(x=>ck(c,x.id)));
+        for(const k of [...Cloud.cache.keys()])if(k.startsWith(c+"/")&&!keep.has(k)){Cloud.cache.delete(k);ch.add(c)}}}
+    for(const c of ch)emit(c);renderSync("ok")}catch(e){console.error(e);renderSync("stale")}}
+async function cargarDesde(fecha){if(!Cloud.desde||!fecha||fecha>=Cloud.desde||!Cloud.sb)return;const hasta=Cloud.desde;Cloud.desde=fecha;
+  try{let from=0;for(;;){const {data,error}=await Cloud.sb.from(Cloud.tabla||"docs").select("id,data").eq("col","turnos").gte("id",fecha).lt("id",hasta).order("id").range(from,from+499);if(error)throw error;
+      for(const r of data)Cloud.cache.set(ck("turnos",r.id),r.data);if(data.length<500)break;from+=500}emit("turnos")}
+  catch(e){console.error(e);Cloud.desde=hasta;toast("No se pudo cargar ese periodo.")}}
+function startRealtime(){
+  Cloud.sb.channel("docs-cambios").on("postgres_changes",{event:"*",schema:"public",table:"docs"},p=>{
+    if(p.eventType==="DELETE"){const o=p.old||{};if(o.col){Cloud.cache.delete(ck(o.col,o.id));emit(o.col)}return}
+    const r=p.new;if(!r||!r.col)return;Cloud.cache.set(ck(r.col,r.id),r.data);Cloud.since=maxTs(Cloud.since,r.updated_at);emit(r.col)})
+  .subscribe(st=>{if(st==="SUBSCRIBED"){renderSync("ok");if(Cloud.subs++>0)resync()}else if(st==="CHANNEL_ERROR"||st==="TIMED_OUT"||st==="CLOSED")renderSync("stale")});
+  setInterval(resync,5*60*1000);
+  document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")resync()});
+}
+function descargar(name,txt,type){const b=new Blob(["﻿".repeat(0)+txt],{type});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+
+/* ========== inicio de sesión: visores con correo (sin verificación), editor con contraseña ========== */
+const DOMINIO="trafigura.com";
+function showLogin(modo,msg){const box=$("#login"),c=$("#loginCard");box.hidden=false;const m=msg||"";
+  const pie=`<div class="login-msg" id="lMsg">${esc(m)}</div>`;
+  if(modo==="setup")c.innerHTML=`<h2>Falta configurar</h2><p>Abre <b>index.html</b> y pega en las primeras líneas la <b>Project URL</b> y la <b>publishable key</b> de tu proyecto Supabase.</p>`;
+  else if(modo==="pendiente")c.innerHTML=`<h2>Sin acceso</h2><p>La cuenta <b>${esc(S.email||"")}</b> no tiene rol de editor.</p><button class="btn" id="lOut">Salir</button>`;
+  else if(modo==="editor")c.innerHTML=`<h2>Ingreso del editor</h2><p>Solo para el centro de control.</p>
+    <div class="field"><label for="lEmail">Usuario (correo)</label><input id="lEmail" type="email" autocomplete="username"></div>
+    <div class="field"><label for="lPass">Contraseña</label><input id="lPass" type="password" autocomplete="current-password"></div>
+    <button class="btn primary" id="lGo">Ingresar</button>${pie}<div class="links"><a id="lToEntrar">Volver</a></div>`;
+  else c.innerHTML=`<h2>Centro de Control · Línea de Tiempo</h2><p>Escribe tu correo <b>@${DOMINIO}</b> para ver la línea de tiempo.</p>
+    <div class="field"><label for="lEmail">Correo</label><input id="lEmail" type="email" autocomplete="email" placeholder="nombre.apellido@${DOMINIO}"></div>
+    <button class="btn primary" id="lGo">Ingresar</button>${pie}<div class="links"><span></span><a id="lToEditor">Ingreso del editor</a></div>`;
+  const msgEl=(t,err)=>{const e=$("#lMsg");if(e){e.textContent=t;e.className="login-msg"+(err?" err":"")}};
+  $("#lToEntrar")&&($("#lToEntrar").onclick=()=>showLogin("entrar"));
+  $("#lToEditor")&&($("#lToEditor").onclick=()=>showLogin("editor"));
+  $("#lOut")&&($("#lOut").onclick=()=>Cloud.sb.auth.signOut().then(()=>location.reload()));
+  const go=$("#lGo");if(!go)return;
+  c.querySelectorAll("input").forEach(i=>i.addEventListener("keydown",e=>{if(e.key==="Enter")go.click()}));
+  (c.querySelector("input")||{}).focus?.();
+  go.onclick=async()=>{const email=($("#lEmail").value||"").trim().toLowerCase();go.disabled=true;
+    try{if(modo==="editor"){msgEl("Un momento…");const {error}=await Cloud.sb.auth.signInWithPassword({email,password:$("#lPass").value||""});if(error)throw error}
+        else{if(!/^[^@\s]+@trafigura\.com$/.test(email))throw new Error(`Usa tu correo @${DOMINIO}.`);
+          try{localStorage.setItem("cc_visor",email)}catch(e){}
+          entrarVisor(email)}}
+    catch(e){const t=e&&e.message||String(e);msgEl(/invalid login|invalid credentials/i.test(t)?"Usuario o contraseña incorrectos.":/rate limit|too many/i.test(t)?"Demasiados intentos. Espera unos minutos.":t,true)}
+    go.disabled=false}}
+function entrarVisor(email){
+  if(S.entrando)return;S.entrando=true;S.visor=true;S.email=email;S.uid=null;
+  const ub=$("#userBox");ub.hidden=false;ub.innerHTML=`${esc(email)}<button id="bSalir" title="Salir">Salir</button>`;
+  $("#bSalir").onclick=()=>{try{localStorage.removeItem("cc_visor")}catch(e){};location.reload()};
+  $("#login").hidden=true;S.rol="visor";S.canWrite=false;S.canEdit=false;Cloud.tabla="docs_publico";Cloud.desde=isoDate(new Date(Date.now()-60*864e5));
+  cargarDatos(false);
+}
+async function entrar(session){
+  if(S.entrando)return;S.entrando=true;
+  S.uid=session.user.id;S.email=(session.user.email||"").toLowerCase();
+  const ub=$("#userBox");ub.hidden=false;ub.innerHTML=`${esc(S.email)}<button id="bSalir" title="Cerrar sesión">Salir</button>`;
+  $("#bSalir").onclick=()=>Cloud.sb.auth.signOut().then(()=>location.reload());
+  const {data:rol,error:eRol}=await Cloud.sb.rpc("mi_rol");
+  if(eRol||!rol){showLogin("pendiente");return}
+  $("#login").hidden=true;
+  S.rol=rol;S.canWrite=S.rol!=="supervisor";S.canEdit=S.rol==="admin";
+  try{localStorage.removeItem("cc_visor")}catch(e){}
+  cargarDatos(true);
+}
+async function cargarDatos(realtime){
+  const db=makeDb();S.db=db;renderRole();renderSync("wait");
+  const {data:b}=await Cloud.sb.from(Cloud.tabla||"docs").select("data").eq("col","base").eq("id","catalogo").maybeSingle();
+  if(b&&b.data){S.cat=b.data.catalogo||S.cat;S.stats=b.data.stats||S.stats}
+  else $("#bannerArea").innerHTML=`<div class="banner warn">${S.canEdit?"Aún no se cargó el catálogo de equipos y códigos. Ve a <b>Estándares y guardias → Importar datos</b> y carga <b>historial.json</b>.":"El administrador aún no cargó el catálogo de equipos y códigos."}</div>`;
+  fillFamilies();fillDatalists();buildProfile();renderAll();
+  if(realtime)startRealtime();else{renderSync("ok");setInterval(resync,60*1000);document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")resync()})}
+  let loaded=false;const timer=setTimeout(()=>{if(!loaded)renderSync("stale")},10000);
+  db.collection("turnos").onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]=d.data();S.dbT=o;
+    loaded=true;clearTimeout(timer);fillDatalists();afterData()},err=>{clearTimeout(timer);renderSync("stale")});
+  db.collection("reportes").onSnapshot(snap=>{const o={};for(const d of snap.docs)o[d.id]={...d.data(),id:d.id};S.rep=o;afterData()});
+  S.cfgExists={};
+  db.doc("config/estandares").onSnapshot(s=>{S.cfgExists["config/estandares"]=s.exists;S.std=s.exists?{fam:{},eq:{},...s.data()}:{fam:{},eq:{}};afterData()});
+  db.doc("config/guardias").onSnapshot(s=>{S.cfgExists["config/guardias"]=s.exists;S.gmem=s.exists?{A:{},B:{},C:{},...s.data()}:{A:{},B:{},C:{}};fillDatalists();afterData()});
+  db.doc("config/catalogo").onSnapshot(s=>{S.cfg=s.exists?s.data():{};fillFamilies();fillDatalists();afterData()});
+}
+
+/* ========== administración: usuarios e importación ========== */
+async function renderUsuarios(){if(!Cloud.sb||!S.canEdit)return;const a=document.activeElement;if(a&&$("#cardUsers").contains(a)&&a.tagName!=="BUTTON")return;
+  const {data,error}=await Cloud.sb.from("permitidos").select("email,rol").order("email");if(error){$("#uTable").innerHTML=`<tr><td>${esc(error.message)}</td></tr>`;return}
+  const roles=[["supervisor","Supervisor (ver)"],["digitador","Digitador (registrar)"],["admin","Admin"]];
+  $("#uTable").innerHTML=`<tr><th>Correo</th><th>Rol</th><th></th></tr>`+data.map(u=>`<tr><td>${esc(u.email)}</td><td><select data-email="${esc(u.email)}" aria-label="Rol de ${esc(u.email)}">${roles.map(([v,t])=>`<option value="${v}"${u.rol===v?" selected":""}>${t}</option>`).join("")}</select></td><td>${u.email===S.email?'<span class="muted">tú</span>':`<button class="btn small" data-quitar="${esc(u.email)}">Quitar acceso</button>`}</td></tr>`).join("")}
+async function autorizar(){const email=$("#uEmail").value.trim().toLowerCase(),rol=$("#uRol").value;if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){toast("Escribe un correo válido.");return}
+  const {error}=await Cloud.sb.from("permitidos").upsert({email,rol});toast(error?"No se pudo autorizar: "+error.message:`${email} autorizado como ${rol}.`,4500);$("#uEmail").value="";renderUsuarios()}
+async function importar(file){const msg=t=>$("#impMsg").textContent=t;
+  try{msg("Leyendo archivo…");const j=JSON.parse(await file.text());let n=0;
+    const subir=async(rows,ignore)=>{for(let i=0;i<rows.length;i+=15){const {error}=await Cloud.sb.from("docs").upsert(rows.slice(i,i+15),{onConflict:"col,id",ignoreDuplicates:ignore});if(error)throw error;n+=Math.min(15,rows.length-i);msg(`Subiendo… ${n} de ${rows.length}`)}};
+    if(j.catalogo){const {error}=await Cloud.sb.from("docs").upsert({col:"base",id:"catalogo",data:{catalogo:j.catalogo,stats:j.stats||{},meta:j.meta||{}}});if(error)throw error;
+      await subir(Object.entries(j.turnos||{}).map(([id,d])=>({col:"turnos",id,data:d})),true);msg(`Listo: catálogo y ${n} turnos del historial. Recargando…`)}
+    else if(j.tipo==="respaldo"){const rows=[...Object.entries(j.turnos||{}).map(([id,d])=>({col:"turnos",id,data:d})),...Object.entries(j.reportes||{}).map(([id,d])=>{const x={...d};delete x.id;return{col:"reportes",id,data:x}})];
+      for(const [id,d] of Object.entries(j.config||{}))if(d&&Object.keys(d).length)rows.push({col:"config",id,data:d});
+      await subir(rows,false);msg(`Listo: ${n} documentos del respaldo. Recargando…`)}
+    else throw new Error("El archivo no es historial.json ni un respaldo de la página.");
+    setTimeout(()=>location.reload(),1500)}
+  catch(e){msg("Error: "+(e.message||e))}}
+
+/* ========== arranque ========== */
+async function boot(){
+  Object.assign(S,currentShift());
+  const d0=new Date();$("#hHasta").value=isoDate(d0);$("#hDesde").value=isoDate(new Date(Date.now()-35*864e5));
+  wire();watchStick();renderLegend();tick();setInterval(tick,5000);
+  setView(location.hash.slice(1)||"linea");
+  fillFamilies();fillDatalists();buildProfile();renderAll();
+  setInterval(()=>{if(isLive())renderAll(true)},30000);
+  if(!window.supabase||/PEGA_AQUI/.test(SUPABASE_URL+SUPABASE_KEY)){showLogin("setup");return}
+  Cloud.sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+  Cloud.sb.auth.onAuthStateChange((ev,session)=>{if(ev==="SIGNED_IN"&&session)setTimeout(()=>entrar(session),0)});
+  const {data:{session}}=await Cloud.sb.auth.getSession();
+  let visor=null;try{visor=localStorage.getItem("cc_visor")}catch(e){}
+  if(session)entrar(session);else if(visor)entrarVisor(visor);else showLogin("entrar");
+}
+boot();
+</script>
+</body>
+</html>
