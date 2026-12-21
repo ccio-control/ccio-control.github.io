@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>/* celular: se muestra como «modo computadora» (1000 px de ancho) con ajustes propios (clase mob) */
+(function(){ try{ if(Math.min(screen.width,screen.height)<=600&&matchMedia('(pointer:coarse)').matches){ document.querySelector('meta[name=viewport]').setAttribute('content','width=1000'); document.documentElement.classList.add('mob'); } }catch(e){} })();</script>
 <title>Centro de Control · Línea de Tiempo</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -256,6 +258,93 @@ svg text{fill:var(--muted);font-family:var(--font-mono);font-size:10px}
 .login-msg.err{color:var(--crit)}
 #userBox button{border:0;background:none;color:var(--accent);font-weight:600;padding:0 0 0 6px;cursor:pointer}
 [hidden]{display:none !important}
+/* ===== CELULAR (html.mob: pantallas de teléfono; la vista de escritorio no cambia) ===== */
+html.mob body{font-size:15px}
+html.mob,html.mob body{overflow-x:clip}
+html.mob header.top{padding:10px 14px;gap:10px 14px}
+html.mob .brand span{display:none}
+html.mob .brand b{font-size:19px}
+html.mob .top .logo{height:34px}
+html.mob .btn{padding:8px 14px}
+html.mob .btn.small{padding:6px 11px;font-size:14px}
+html.mob .pill{font-size:13.5px;padding:5px 11px}
+html.mob .shift input,html.mob .shift select,html.mob .seg-toggle button{padding:8px 12px}
+/* pestañas en su propia fila, a todo el ancho */
+html.mob nav.tabs{order:20;flex:1 0 100%;margin:0 -14px -10px;border-top:1px solid var(--line);justify-content:space-between;padding:0 6px}
+html.mob .top.compact nav.tabs{margin:0 -14px -6px}
+html.mob nav.tabs a{padding:13px 10px 10px;font-size:16px;flex:1 1 auto;justify-content:center}
+/* indicadores y demoras */
+html.mob .kpi .l{font-size:14px}
+html.mob .kpi .v{font-size:27px}
+html.mob #liveBar{padding:8px 12px;gap:8px}
+html.mob #liveBar .kpi .v{font-size:28px}
+html.mob #liveBar .kpi .l{font-size:14.5px}
+html.mob .kpi .ksub{font-size:13.5px}
+html.mob .kpi.kmtto .mrow{font-size:14px;grid-template-columns:10px 92px 44px 44px}
+html.mob .kpi.kmtto .mrow.mh b,html.mob .kpi.kmtto .mrow.mh em{font-size:12px}
+html.mob .kpi.kmtto .mrow b{font-size:21px}
+html.mob .strip .lbl{min-width:112px;font-size:13.5px}
+html.mob .strip .lbl b{font-size:16px}
+html.mob .acard{flex-basis:300px;font-size:14.5px;padding:7px 11px}
+html.mob .acard b{font-size:16px}
+html.mob .arrow{width:40px;font-size:22px}
+html.mob #kpiPop{font-size:14px;max-width:96vw}
+html.mob #kpiPop .ptab th{font-size:12.5px}
+/* línea de tiempo: más alta y legible */
+html.mob main{padding:8px 10px 16px}
+html.mob #gHd{flex-wrap:wrap !important;white-space:normal}
+html.mob #gHd .legend{flex:1 0 100%;order:9;flex-wrap:wrap;font-size:14.5px;gap:4px 16px}
+html.mob .g-row,html.mob .g-fam,html.mob .g-axis{grid-template-columns:168px 1fr}
+html.mob .g-row{min-height:46px}
+html.mob .g-name{padding:3px 9px}
+html.mob .g-name b{font-size:17px}
+html.mob .g-name small{font-size:13.5px}
+html.mob .g-fam{font-size:13px}
+html.mob .g-fam div:first-child{padding:6px 9px}
+html.mob .g-axis .ticks{height:30px}
+html.mob .tick{font-size:14px;padding-top:6px}
+html.mob .tick.half{font-size:0} /* sin texto en las medias horas: no se enciman */
+html.mob .bar{font-size:13.5px;top:5px;bottom:5px;border-radius:4px;padding:0 3px}
+html.mob .tag{font-size:11.5px}
+html.mob #tip{display:none !important} /* en el celular el detalle se ve en el panel */
+/* panel del equipo: hoja que sube desde abajo al tocar un equipo */
+html.mob .layout{display:block}
+html.mob .side{position:fixed;left:0;right:0;bottom:0;top:auto;z-index:45;gap:0;transform:translateY(105%);transition:transform .25s ease;pointer-events:none}
+html.mob body.psel .side{transform:none;pointer-events:auto}
+html.mob #panel{zoom:1.45;max-height:calc(64vh / 1.45);border-radius:16px 16px 0 0;border-bottom:0;box-shadow:0 -10px 34px rgba(0,0,0,.28)}
+html.mob #panel .hd{padding:14px 12px 9px;position:relative}
+html.mob #panel .hd::before{content:"";position:absolute;top:5px;left:50%;width:44px;height:4px;margin-left:-22px;border-radius:2px;background:var(--line)}
+html.mob #pClose{font-size:15px;padding:4px 11px}
+html.mob body.psel main{padding-bottom:66vh}
+/* ventanas, avisos e ingreso más grandes */
+html.mob dialog{zoom:1.6;max-width:600px}
+html.mob .login-card{zoom:1.7}
+html.mob #toast{zoom:1.6}
+/* otras pestañas */
+html.mob .grid2{grid-template-columns:1fr}
+html.mob table.t{font-size:14.5px}
+html.mob table.t th{font-size:12.5px}
+html.mob .hbar{font-size:14px}
+html.mob .field label{font-size:13.5px}
+html.mob .field input,html.mob .field select,html.mob .field textarea{padding:9px 10px}
+/* registro rápido: columnas más angostas para que entre sin desplazar */
+html.mob #rpTable th:nth-child(2){min-width:190px !important}
+html.mob #rpTable th:nth-child(3){min-width:120px !important}
+html.mob #rpTable th:nth-child(5){min-width:150px !important}
+html.mob #rpTable th:nth-child(6){min-width:95px !important}
+html.mob #rpTable th:nth-child(7){min-width:110px !important}
+html.mob #rpTable td,html.mob #rpTable th{padding-left:4px;padding-right:4px}
+html.mob #rpTable .mini{min-width:180px}
+/* teléfono horizontal: el panel sale por la derecha, a toda la altura */
+@media (orientation:landscape){
+  html.mob .side{left:auto;top:0;width:400px;transform:translateX(105%);box-shadow:-10px 0 34px rgba(0,0,0,.25)}
+  html.mob #panel{zoom:1.1;max-height:calc(100vh / 1.1);height:calc(100vh / 1.1);border-radius:0;box-shadow:none}
+  html.mob body.psel main{padding-bottom:16px}
+  /* poca altura: la franja de indicadores no se queda fija arriba */
+  html.mob #stick{position:static}
+  html.mob #gHd{top:0}
+  html.mob .g-axis{top:var(--ghd-h,0px)}
+}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
 </head>
@@ -890,7 +979,7 @@ function segTip(eq,ix){
 
 /* ========== panel de registro ========== */
 function renderPanel(){
-  const body=$("#pBody");const eq=S.sel;$("#pClose").hidden=!eq;
+  const body=$("#pBody");const eq=S.sel;$("#pClose").hidden=!eq;document.body.classList.toggle("psel",!!eq);
   const pr=$("#pReg");pr.hidden=!(eq&&S.canWrite);if(!(S.pick!=null)){pr.disabled=true;pr.textContent="Elige una actividad"}
   if(!eq){$("#pTitle").textContent="Registro";body.innerHTML=`<div class="empty">Haz clic en un equipo de la línea de tiempo para ver su estado${S.canWrite?" y registrar cambios":""}.</div>`;return}
   const fam=famOf(eq),e=allEquipos().find(x=>x.eq===eq)||{};const t=getTurno(keyOf(S.fecha,S.turno));
@@ -1215,7 +1304,7 @@ function wire(){
   const minAt=(track,x)=>{const r=track.getBoundingClientRect();return Math.max(0,Math.min(SHIFT_LEN-15,Math.floor((x-r.left)/r.width*SHIFT_LEN/15)*15))};
   gantt.addEventListener("click",e=>{const r=e.target.closest(".g-row");if(!r)return;const tr=e.target.closest(".g-track");
     S.clickHora=(tr&&S.canWrite)?minAt(tr,e.clientX):null;S.sel=r.dataset.eq;S.pick=null;S._pEq=null;renderAll();
-    if(window.innerWidth<1100)$("#panel").scrollIntoView({behavior:"smooth"})});
+    if(window.innerWidth<1100&&!document.documentElement.classList.contains("mob"))$("#panel").scrollIntoView({behavior:"smooth"})});
   gantt.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.classList.contains("g-name")){e.preventDefault();e.target.click()}});
   gantt.addEventListener("mousemove",e=>{const tr=e.target.closest(".g-track");if(!tr){tip.style.display="none";return}
     const b=e.target.closest(".bar");const eq=tr.closest(".g-row").dataset.eq;const m=minAt(tr,e.clientX);
